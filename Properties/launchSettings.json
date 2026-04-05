@@ -1,0 +1,13 @@
+{
+  "profiles": {
+    "BlvckDistrict.API": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "swagger", // 👈 أضف السطر ده
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "http://localhost:5006;https://localhost:7001"
+    }
+  }
+}
