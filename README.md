@@ -1,195 +1,187 @@
 # BLVCK DISTRICT — .NET Backend
 
-ASP.NET Core 8 Web API + Entity Framework Core + MySQL
+ASP.NET Core 8 Web API + Entity Framework Core + SQL Server
+
+The React storefront lives in a separate repo: [front](https://github.com/ahmednoaman35/front).
 
 ---
 
 ## Requirements
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download)
-- MySQL 8+ running locally (or use XAMPP / Docker)
+- [.NET SDK](https://dotnet.microsoft.com/download) 8 or later, with the ASP.NET Core 8 runtime
+- SQL Server (the free Express edition is enough)
 - Optional: Visual Studio 2022 or VS Code + C# extension
 
 ---
 
 ## Quick Start
 
-### 1. Open the project
+### 1. Get the code
 
 ```bash
-cd BlvckDistrict.API
+git clone https://github.com/ahmednoaman35/localBrand.git
+cd localBrand
 ```
 
-### 2. Configure your database
+### 2. Create your local settings
 
-Open `appsettings.json` and update:
+Create `appsettings.Development.json` next to `appsettings.json`:
 
 ```json
-"ConnectionStrings": {
-  "DefaultConnection": "Server=localhost;Port=3306;Database=blvck_district;User=root;Password=YOUR_PASSWORD_HERE;"
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=.\\SQLEXPRESS;Database=blvck_district;Trusted_Connection=True;TrustServerCertificate=true;"
+  },
+  "Jwt": {
+    "Secret": "REPLACE_WITH_A_LONG_RANDOM_STRING_OF_32_OR_MORE_CHARACTERS"
+  },
+  "Admin": {
+    "Email": "admin@example.org",
+    "Password": "CHOOSE_A_PASSWORD"
+  }
 }
 ```
 
-Also change the JWT secret to any long random string (32+ chars):
-```json
-"Jwt": {
-  "Secret": "my-super-secret-key-change-this-now-1234"
-}
-```
+- Change `Server` if your SQL Server instance has a different name.
+- The API refuses to start if `Jwt:Secret` is missing or shorter than 32 bytes.
+- The admin account is created on startup if no user has that email. Changing the password here later does not change an existing account.
 
-### 3. Install dependencies
+This file is ignored by Git. Never commit real secrets.
 
-```bash
-dotnet restore
-```
-
-### 4. Create the database + run migrations
-
-```bash
-dotnet ef migrations add InitialCreate
-dotnet ef database update
-```
-
-This creates the `blvck_district` database in MySQL with all tables automatically.
-
-### 5. Run the API
+### 3. Run the API
 
 ```bash
 dotnet run
 ```
 
-API will be live at:
-- http://localhost:5000
-- https://localhost:5001
-- Swagger UI: https://localhost:5001/swagger
+The database and its tables are created automatically on startup.
+
+- API: http://localhost:5006 and https://localhost:7001
+- Swagger UI (development only): http://localhost:5006/swagger
+
+If HTTPS fails with a certificate error, run `dotnet dev-certs https --trust` once.
+
+---
+
+## Connecting the React app
+
+Clone [front](https://github.com/ahmednoaman35/front), then run `npm install` and `npm start`. Its dev server runs on http://localhost:3000 and forwards API calls to port 5006, so start this API first.
+
+---
+
+## API Endpoints
+
+Send the token from login or register as `Authorization: Bearer <token>`.
+
+### Auth
+
+Limited to 10 requests per minute per IP address.
+
+| Method | URL                | Access | Description    |
+|--------|--------------------|--------|----------------|
+| POST   | /api/auth/register | Public | Create account |
+| POST   | /api/auth/login    | Public | Get JWT token  |
+
+### Products
+
+| Method | URL                      | Access | Description                              |
+|--------|--------------------------|--------|------------------------------------------|
+| GET    | /api/products            | Public | List products                            |
+| GET    | /api/products/{id}       | Public | Get one product                          |
+| POST   | /api/products            | Admin  | Create product                           |
+| PUT    | /api/products/{id}       | Admin  | Update product                           |
+| DELETE | /api/products/{id}       | Admin  | Hide product (kept for old orders)       |
+| POST   | /api/products/{id}/image | Admin  | Upload JPEG, PNG or WebP (5 MB max), form field `file` |
+
+The list accepts `?category=tops` and `?sort=price_asc` or `price_desc`.
+Categories: 1 Tops, 2 Bottoms, 3 Outerwear, 4 Headwear, 5 Accessories.
+
+### Orders
+
+| Method | URL                     | Access    | Description         |
+|--------|-------------------------|-----------|---------------------|
+| POST   | /api/orders             | Signed in | Place an order      |
+| GET    | /api/orders             | Signed in | My orders           |
+| GET    | /api/orders/{id}        | Signed in | One of my orders    |
+| GET    | /api/orders/all         | Admin     | All orders          |
+| PATCH  | /api/orders/{id}/status | Admin     | Change order status |
+
+The status body is a JSON string: `"pending"`, `"confirmed"`, `"shipped"`, `"delivered"` or `"cancelled"`.
+Cancelling is final and returns the stock.
+
+### Users
+
+| Method | URL           | Access    | Description    |
+|--------|---------------|-----------|----------------|
+| GET    | /api/users/me | Signed in | My profile     |
+| PUT    | /api/users/me | Signed in | Update profile |
+
+---
+
+## Stock per size
+
+Each size has its own stock. Example product body:
+
+```json
+{
+  "name": "Oversized Tee",
+  "price": 450,
+  "stock": 0,
+  "isFeatured": false,
+  "categoryId": 1,
+  "sizes": [
+    { "size": "S", "stock": 5 },
+    { "size": "M", "stock": 8 }
+  ]
+}
+```
+
+- For a product without sizes, send `"sizes": []` and use `stock`.
+- When updating, a `null` stock keeps the current value. A size left out of `sizes` is removed.
+- In responses, `stock` is the total across all sizes.
+
+---
+
+## Changing the database
+
+After editing the models, install the EF tool once and add a migration:
+
+```bash
+dotnet tool install --global dotnet-ef --version 8.0.17
+dotnet ef migrations add DescribeYourChange
+```
+
+Review the generated file. It is applied the next time the API starts.
+
+---
+
+## Deployment settings
+
+Set these as environment variables on the server instead of storing them in the repo:
+
+| Variable | Purpose |
+|----------|---------|
+| `ASPNETCORE_ENVIRONMENT` | `Production` |
+| `ConnectionStrings__DefaultConnection` | Production database |
+| `Jwt__Secret` | New random secret, 32+ characters |
+| `Admin__Email`, `Admin__Password` | First admin account |
+| `AllowedOrigins__0` | Storefront address, if it is on a different domain |
+
+Uploaded images are stored in `wwwroot/uploads/products`, so keep that folder between deployments and back it up with the database.
 
 ---
 
 ## Project Structure
 
 ```
-BlvckDistrict.API/
-├── Controllers/          ← HTTP endpoints
-│   ├── AuthController.cs
-│   ├── ProductsController.cs
-│   ├── OrdersController.cs
-│   └── UsersController.cs
-│
-├── Models/               ← EF Core database entities
-│   ├── User.cs
-│   ├── Product.cs
-│   ├── Category.cs
-│   └── Order.cs
-│
-├── DTOs/                 ← Request/response shapes
-│   └── Dtos.cs
-│
-├── Services/             ← Business logic
-│   ├── AuthService.cs
-│   ├── ProductService.cs
-│   ├── OrderService.cs
-│   └── UserService.cs
-│
-├── Data/
-│   └── AppDbContext.cs   ← EF Core + MySQL connection
-│
-├── appsettings.json      ← Config (DB, JWT)
-└── Program.cs            ← App bootstrap
+localBrand/
+├── Controllers/       ← HTTP endpoints
+├── Services/          ← Business logic
+├── DTOs/              ← Request/response shapes and validation
+├── Models/            ← Database entities
+├── Data/              ← EF Core context
+├── Migrations/        ← Database schema history
+├── wwwroot/uploads/   ← Product images
+├── appsettings.json   ← Shared settings (no secrets)
+└── Program.cs         ← App startup
 ```
-
----
-
-## API Endpoints
-
-### Auth
-| Method | URL                  | Auth     | Description     |
-|--------|----------------------|----------|-----------------|
-| POST   | /api/auth/register   | Public   | Create account  |
-| POST   | /api/auth/login      | Public   | Get JWT token   |
-
-### Products
-| Method | URL                       | Auth     | Description          |
-|--------|---------------------------|----------|----------------------|
-| GET    | /api/products             | Public   | List all products    |
-| GET    | /api/products?category=tops&sort=price_asc | Public | Filter + sort |
-| GET    | /api/products/{id}        | Public   | Get single product  |
-| POST   | /api/products             | Admin    | Create product      |
-| PUT    | /api/products/{id}        | Admin    | Update product      |
-| DELETE | /api/products/{id}        | Admin    | Delete product      |
-| POST   | /api/products/{id}/image  | Admin    | Upload image        |
-
-### Orders
-| Method | URL                       | Auth     | Description          |
-|--------|---------------------------|----------|----------------------|
-| POST   | /api/orders               | User     | Place an order       |
-| GET    | /api/orders               | User     | My orders            |
-| GET    | /api/orders/{id}          | User     | Single order         |
-| PATCH  | /api/orders/{id}/status   | Admin    | Update order status  |
-
-### Users
-| Method | URL            | Auth | Description    |
-|--------|----------------|------|----------------|
-| GET    | /api/users/me  | User | My profile     |
-| PUT    | /api/users/me  | User | Update profile |
-
----
-
-## Connecting to React
-
-In your React project, update `src/data/products.js` to fetch from the API instead of using hardcoded data:
-
-```js
-// src/api.js
-const BASE_URL = 'http://localhost:5000/api';
-
-export async function getProducts(category, sort) {
-  const params = new URLSearchParams();
-  if (category && category !== 'All') params.append('category', category.toLowerCase());
-  if (sort) params.append('sort', sort);
-
-  const res = await fetch(`${BASE_URL}/products?${params}`);
-  return res.json();
-}
-
-export async function login(email, password) {
-  const res = await fetch(`${BASE_URL}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password })
-  });
-  return res.json();  // returns { token, name, email, role }
-}
-
-export async function createOrder(orderData, token) {
-  const res = await fetch(`${BASE_URL}/orders`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
-    },
-    body: JSON.stringify(orderData)
-  });
-  return res.json();
-}
-```
-
----
-
-## Making yourself an admin
-
-After registering your account, run this SQL directly in MySQL:
-
-```sql
-UPDATE Users SET Role = 'admin' WHERE Email = 'your@email.com';
-```
-
----
-
-## Packages used
-
-| Package | Purpose |
-|---------|---------|
-| `Pomelo.EntityFrameworkCore.MySql` | MySQL driver for EF Core |
-| `Microsoft.AspNetCore.Authentication.JwtBearer` | JWT auth |
-| `BCrypt.Net-Next` | Password hashing |
-| `FluentValidation.AspNetCore` | Request validation |
