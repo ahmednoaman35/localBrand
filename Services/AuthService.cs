@@ -49,10 +49,16 @@ public class AuthService : IAuthService
     public async Task<AuthResponseDto?> LoginAsync(LoginDto dto)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == dto.Email);
-        if (user is null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
+        if (user is null || !PasswordMatches(dto.Password, user.PasswordHash))
             return null;
 
         return new AuthResponseDto(GenerateToken(user), user.Name, user.Email, user.Role);
+    }
+
+    private static bool PasswordMatches(string password, string hash)
+    {
+        try { return BCrypt.Net.BCrypt.Verify(password, hash); }
+        catch (BCrypt.Net.SaltParseException) { return false; }   // stored value is not a bcrypt hash
     }
 
     private string GenerateToken(User user)

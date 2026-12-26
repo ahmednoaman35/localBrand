@@ -9,6 +9,7 @@ public class AppDbContext : DbContext
 
     public DbSet<User>      Users      { get; set; }
     public DbSet<Product>   Products   { get; set; }
+    public DbSet<ProductSize> ProductSizes { get; set; }
     public DbSet<Category>  Categories { get; set; }
     public DbSet<Order>     Orders     { get; set; }
     public DbSet<OrderItem> OrderItems { get; set; }
@@ -30,7 +31,8 @@ public class AppDbContext : DbContext
                     Email = "admin@example.com",
                     PasswordHash = "hashedpassword", // حط hash حقيقي لكلمة السر
                     Role = "admin",
-                    CreatedAt = DateTime.UtcNow
+                    // Fixed value: a changing one adds noise to every new migration
+                    CreatedAt = new DateTime(2026, 4, 3, 19, 10, 10, 782, DateTimeKind.Utc).AddTicks(378)
                 }
             );
         });
@@ -44,6 +46,17 @@ public class AppDbContext : DbContext
              .WithMany(c => c.Products)
              .HasForeignKey(p => p.CategoryId)
              .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ── ProductSize ───────────────────────────────────
+        modelBuilder.Entity<ProductSize>(e =>
+        {
+            e.Property(s => s.Size).HasMaxLength(30);
+            e.HasIndex(s => new { s.ProductId, s.Size }).IsUnique();
+            e.HasOne(s => s.Product)
+             .WithMany(p => p.Sizes)
+             .HasForeignKey(s => s.ProductId)
+             .OnDelete(DeleteBehavior.Cascade);
         });
 
         // ── Order ─────────────────────────────────────────

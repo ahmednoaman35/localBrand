@@ -12,7 +12,8 @@ public interface IProductService
     Task<ProductDto>       CreateAsync(CreateProductDto dto);
     Task<ProductDto?>      UpdateAsync(int id, UpdateProductDto dto);
     Task<bool>             DeleteAsync(int id);
-    Task<string?>          SaveImageAsync(IFormFile file, int productId);
+    Task<string?>          SaveImageAsync(IFormFile file, int productId, string extension);
+    Task<bool>             CategoryExistsAsync(int categoryId);
 }
 
 public class ProductService : IProductService
@@ -30,6 +31,7 @@ public class ProductService : IProductService
     {
         var query = _db.Products
             .Include(p => p.Category)
+            .Include(p => p.Sizes)
             .Where(p => p.IsActive)
             .AsQueryable();
 
@@ -48,7 +50,7 @@ public class ProductService : IProductService
 
     public async Task<ProductDto?> GetByIdAsync(int id)
     {
-        var p = await _db.Products.Include(p => p.Category).FirstOrDefaultAsync(p => p.Id == id);
+        var p = await _db.Products.Include(p => p.Category).Include(p => p.Sizes).FirstOrDefaultAsync(p => p.Id == id && p.IsActive);
         return p is null ? null : ToDto(p);
     }
 
@@ -61,11 +63,11 @@ public class ProductService : IProductService
             Price       = dto.Price,
             OldPrice    = dto.OldPrice,
             Stock       = dto.Stock,
-            Badge       = dto.Badge,
+            Badge       = string.IsNullOrWhiteSpace(dto.Badge) ? null : dto.Badge,
             IsFeatured  = dto.IsFeatured,
-            CategoryId  = dto.CategoryId,
-            Sizes       = string.Join(",", dto.Sizes)
+            CategoryId  = dto.CategoryId
         };
+        if (dto.Sizes is not null) ApplySizes(product, dto.Sizes);
 
         _db.Products.Add(product);
         await _db.SaveChangesAsync();
@@ -76,7 +78,7 @@ public class ProductService : IProductService
 
     public async Task<ProductDto?> UpdateAsync(int id, UpdateProductDto dto)
     {
-        var product = await _db.Products.Include(p => p.Category).FirstOrDefaultAsync(p => p.Id == id);
+        var product = await _db.Products.Include(p => p.Category).Include(p => p.Sizes).FirstOrDefaultAsync(p => p.Id == id);
         if (product is null) return null;
 
         if (dto.Name        is not null) product.Name       = dto.Name;
@@ -84,10 +86,10 @@ public class ProductService : IProductService
         if (dto.Price       is not null) product.Price      = dto.Price.Value;
         if (dto.OldPrice    is not null) product.OldPrice   = dto.OldPrice;
         if (dto.Stock       is not null) product.Stock      = dto.Stock.Value;
-        if (dto.Badge       is not null) product.Badge      = dto.Badge;
+        if (dto.Badge       is not null) product.Badge      = string.IsNullOrWhiteSpace(dto.Badge) ? null : dto.Badge;
         if (dto.IsFeatured  is not null) product.IsFeatured = dto.IsFeatured.Value;
         if (dto.CategoryId  is not null) product.CategoryId = dto.CategoryId.Value;
-        if (dto.Sizes       is not null) product.Sizes      = string.Join(",", dto.Sizes);
+        if (dto.Sizes       is not null) ApplySizes(product, dto.Sizes);
 
         await _db.SaveChangesAsync();
         await _db.Entry(product).Reference(p => p.Category).LoadAsync();
@@ -105,7 +107,7 @@ public class ProductService : IProductService
         return true;
     }
 
-    public async Task<string?> SaveImageAsync(IFormFile file, int productId)
+    public async Task<string?> SaveImageAsync(IFormFile file, int productId, string extension)
     {
         var product = await _db.Products.FindAsync(productId);
         if (product is null) return null;
@@ -113,7 +115,7 @@ public class ProductService : IProductService
         var uploadsDir = Path.Combine(_env.WebRootPath ?? "wwwroot", "uploads", "products");
         Directory.CreateDirectory(uploadsDir);
 
-        var fileName = $"{productId}_{Guid.NewGuid()}{Path.GetExtension(file.FileName)}";
+        var fileName = $"{productId}_{Guid.NewGuid()}{extension}";
         var filePath = Path.Combine(uploadsDir, fileName);
 
         using var stream = new FileStream(filePath, FileMode.Create);
@@ -126,17 +128,45 @@ public class ProductService : IProductService
         return imageUrl;
     }
 
+    public Task<bool> CategoryExistsAsync(int categoryId) =>
+        _db.Categories.AnyAsync(c => c.Id == categoryId);
+
+    // Makes the product's sizes match the list: adds, updates, reorders and removes
+    private static void ApplySizes(Product product, List<SizeStockInput> input)
+    {
+        var wanted = input.Select(s => (Size: s.Size.Trim(), s.Stock)).ToList();
+
+        foreach (var old in product.Sizes
+                     .Where(s => !wanted.Any(w => w.Size.Equals(s.Size, StringComparison.OrdinalIgnoreCase))).ToList())
+            product.Sizes.Remove(old);
+
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var (size, stock) = wanted[i];
+            var row = product.Sizes.FirstOrDefault(s => s.Size.Equals(size, StringComparison.OrdinalIgnoreCase));
+            if (row is null)
+            {
+                row = new ProductSize();
+                product.Sizes.Add(row);
+            }
+            row.Size     = size;
+            row.Position = i;
+            if (stock is not null) row.Stock = stock.Value;
+        }
+    }
+
     private static ProductDto ToDto(Product p) => new(
         p.Id,
         p.Name,
         p.Description,
         p.Price,
         p.OldPrice,
-        p.Stock,
+        p.Sizes.Count > 0 ? p.Sizes.Sum(s => s.Stock) : p.Stock,
         p.Badge,
         p.ImageUrl,
         p.IsFeatured,
+        p.CategoryId,
         p.Category.Name,
-        p.Sizes?.Split(',') ?? Array.Empty<string>()
+        p.Sizes.OrderBy(s => s.Position).Select(s => new SizeStockDto(s.Size, s.Stock)).ToList()
     );
 }

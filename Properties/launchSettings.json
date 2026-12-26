@@ -3,7 +3,7 @@
     "BlvckDistrict.API": {
       "commandName": "Project",
       "launchBrowser": true,
-      "launchUrl": "swagger", // 👈 أضف السطر ده
+      "launchUrl": "swagger",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       },

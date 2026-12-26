@@ -183,9 +183,6 @@ namespace BlvckDistrict.API.Migrations
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(10,2)");
 
-                    b.Property<string>("Sizes")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<int>("Stock")
                         .HasColumnType("int");
 
@@ -194,6 +191,36 @@ namespace BlvckDistrict.API.Migrations
                     b.HasIndex("CategoryId");
 
                     b.ToTable("Products");
+                });
+
+            modelBuilder.Entity("BlvckDistrict.API.Models.ProductSize", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Size")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("Stock")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId", "Size")
+                        .IsUnique();
+
+                    b.ToTable("ProductSizes");
                 });
 
             modelBuilder.Entity("BlvckDistrict.API.Models.User", b =>
@@ -289,6 +316,17 @@ namespace BlvckDistrict.API.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("BlvckDistrict.API.Models.ProductSize", b =>
+                {
+                    b.HasOne("BlvckDistrict.API.Models.Product", "Product")
+                        .WithMany("Sizes")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("BlvckDistrict.API.Models.Category", b =>
                 {
                     b.Navigation("Products");
@@ -297,6 +335,11 @@ namespace BlvckDistrict.API.Migrations
             modelBuilder.Entity("BlvckDistrict.API.Models.Order", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("BlvckDistrict.API.Models.Product", b =>
+                {
+                    b.Navigation("Sizes");
                 });
 
             modelBuilder.Entity("BlvckDistrict.API.Models.User", b =>

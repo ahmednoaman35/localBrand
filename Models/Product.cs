@@ -7,7 +7,7 @@ public class Product
     public string?  Description { get; set; }
     public decimal  Price       { get; set; }
     public decimal? OldPrice    { get; set; }
-    public int      Stock       { get; set; }
+    public int      Stock       { get; set; }   // used only when the product has no sizes
     public string?  Badge       { get; set; }   // "New Drop" | "Hot" | "Limited" | null
     public string?  ImageUrl    { get; set; }
     public bool     IsFeatured  { get; set; } = false;
@@ -18,6 +18,16 @@ public class Product
     public int      CategoryId  { get; set; }
     public Category Category    { get; set; } = null!;
 
-    // Sizes stored as comma-separated string e.g. "S,M,L,XL"
-    public string? Sizes { get; set; }
+    // Each size keeps its own stock
+    public ICollection<ProductSize> Sizes { get; set; } = new List<ProductSize>();
+}
+
+public class ProductSize
+{
+    public int     Id        { get; set; }
+    public int     ProductId { get; set; }
+    public Product Product   { get; set; } = null!;
+    public string  Size      { get; set; } = string.Empty;
+    public int     Stock     { get; set; }
+    public int     Position  { get; set; }   // display order
 }

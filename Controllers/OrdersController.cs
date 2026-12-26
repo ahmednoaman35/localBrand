@@ -81,6 +81,6 @@ public class OrdersController : ControllerBase
             return BadRequest(new { message = "Invalid status value." });
 
         var ok = await _orders.UpdateStatusAsync(id, status);
-        return ok ? NoContent() : NotFound();
+        return ok ? NoContent() : NotFound(new { message = "Order not found, or already cancelled." });
     }
 }
